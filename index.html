@@ -201,8 +201,9 @@
   /* 安卓卡片承载二维码悬浮层 */
   .desk-platform.qr-host { position: relative; }
 
-  /* 下载按钮（Windows 行改为按钮，点击弹出安装版 / 免安装版选择） */
+  /* 下载按钮（Android / Windows 行改为按钮，点击弹出装法选择） */
   button.desk-arch-link { background: none; border: none; padding: 0; font-family: inherit; cursor: pointer; }
+  .desk-arch-link .dl-count { font-size: 11px; font-weight: 400; color: rgba(59,105,57,.7); }
 
   /* ===== Windows 版本选择弹层 ===== */
   .dl-chooser-overlay {
@@ -358,10 +359,10 @@
   <div class="section-inner">
     <div class="section-head">
       <h2>下载墨伴</h2>
-      <p>Android / Windows / macOS 客户端 · 当前版本 <span id="dlVersion">1.3.0</span></p>
+      <p>Android / Windows / macOS 客户端 · 当前版本 <span id="dlVersion">1.5.4</span></p>
     </div>
     <div class="desk-grid" id="dlList"></div>
-    <p class="desk-foot">安装包随 GitHub Release 发布，仅当对应平台存在产物时才提供下载，标注「暂未提供」的平台当前尚无可用安装包。Windows 点击「下载」可选择安装版或免安装版。</p>
+    <p class="desk-foot">安装包随 GitHub Release 发布，仅当对应平台存在产物时才提供下载，标注「暂未提供」的平台当前尚无可用安装包。Android 与 Windows 点击「下载」可选择具体安装包。</p>
   </div>
 </section>
 
@@ -525,10 +526,10 @@
 <div class="dl-chooser-overlay" id="dlChooser">
   <div class="dl-chooser" role="dialog" aria-modal="true" aria-labelledby="dlChooserTitle">
     <button class="dl-chooser-close" type="button" data-chooser-x aria-label="关闭"><i class="fas fa-times"></i></button>
-    <h3 id="dlChooserTitle">选择 Windows 版本</h3>
-    <p class="dl-chooser-sub">当前版本 <span id="dlChooserVer">1.3.0</span> · 两种方式内容一致，按习惯挑一个即可</p>
+    <h3 id="dlChooserTitle">选择安装包</h3>
+    <p class="dl-chooser-sub">当前版本 <span id="dlChooserVer">1.5.4</span><span id="dlChooserSub"></span></p>
     <div class="dl-choices" id="dlChooserList"></div>
-    <p class="dl-chooser-foot">免安装版解压后直接运行主程序，删除目录即彻底卸载。</p>
+    <p class="dl-chooser-foot" id="dlChooserFoot"></p>
   </div>
 </div>
 
@@ -588,26 +589,49 @@ function formatSize(bytes) {
 /* ============ 下载区（Android / Windows / macOS） ============ */
 // 桌面端产物命名：MoBan-Reader-<tag>-<platform>-<arch>.<ext>
 // Android 产物命名：MoBan-Reader-<tag>-android-<abi>.apk
-const VERSION_FALLBACK = '1.3.0';
+const VERSION_FALLBACK = '1.5.4';
 const DESKTOP_ASSET_RE = /^MoBan-Reader-(.+)-(windows|macos)-(x64|arm64)\.(msi|dmg)$/i;
 // 免安装版：同一份产物加 -portable 后缀或直接给 zip/7z，解压即用
 const PORTABLE_ASSET_RE = /^MoBan-Reader-(.+)-(windows|macos)-(x64|arm64)(?:[-\s_]?(?:portable|noinstall|no-install|green))?\.(zip|7z)$/i;
 // ABI 段允许连字符，才能匹配 arm64-v8a / armeabi-v7a 这类命名
 const ANDROID_ABI_ASSET_RE = /^MoBan-Reader-(.+)-android-([a-z0-9_-]+)\.apk$/i;
-// 只发布 ARM 包（含 arm64-v8a 与 armeabi-v7a），其余 ABI 产物一律忽略
-const ANDROID_ABI_WHITELIST = ['arm'];
-// 所有平台共用同一套卡片结构，当前发布范围：Android ARM、Windows x64、macOS arm64
+// 发布范围：全量包 + 三个单一 ABI 包，其余 ABI 产物一律忽略
+const ANDROID_ABI_WHITELIST = ['universal', 'arm64-v8a', 'armeabi-v7a', 'x86_64'];
+// 所有平台共用同一套卡片结构，当前发布范围：Android 四包、Windows x64（MSI + 免安装）、macOS arm64
 const PLATFORMS = [
-  { key: 'android', name: 'Android', icon: 'fab fa-android', ext: 'APK', note: '适用于 Android 8.0 及以上', arches: [{ key: 'arm', name: 'ARM' }] },
-  { key: 'windows', name: 'Windows', icon: 'fab fa-windows', ext: 'MSI / ZIP', note: '适用于 Windows 10 及以上（x64），可选安装版或免安装版', arches: [{ key: 'x64', name: 'x64' }] },
+  { key: 'android', name: 'Android', icon: 'fab fa-android', ext: 'APK', note: '适用于 Android 8.0 及以上，可选全量包或单一架构包', arches: [{ key: 'arm', name: 'arm / x86', variants: 'android-arm' }] },
+  { key: 'windows', name: 'Windows', icon: 'fab fa-windows', ext: 'MSI / ZIP', note: '适用于 Windows 10 及以上（x64），可选安装版或免安装版', arches: [{ key: 'x64', name: 'x64', variants: 'windows-x64' }] },
   { key: 'macos', name: 'macOS', icon: 'fab fa-apple', ext: 'DMG', note: '适用于 Apple Silicon（M 系列芯片）机型', arches: [{ key: 'arm64', name: 'ARM64' }] },
 ];
 
-// Windows 一份系统两种装法：点下载后弹层让用户自己选
-const WINDOWS_VARIANTS = [
-  { key: 'windows-x64', label: '安装版', fmt: 'MSI', icon: 'fa-hard-drive', badge: '', desc: '双击安装，自动建快捷方式' },
-  { key: 'windows-x64-portable', label: '免安装版', fmt: 'ZIP', icon: 'fa-file-zipper', badge: '便携', desc: '解压即用，可放 U 盘随身带' },
-];
+// 一份产物有多种装法时，点「下载」弹出选择层。
+// key 是索引键：全量包 android-universal，单架构 android-<abi>，Windows 免安装 windows-x64-portable。
+const VARIANTS = {
+  'android-arm': [
+    { key: 'android-universal', label: '全量包', fmt: 'APK', icon: 'fa-box-open', badge: '推荐', desc: '含三套原生库，任何设备都能装' },
+    { key: 'android-arm64-v8a', label: 'ARM64', fmt: 'APK', icon: 'fa-mobile-screen', badge: 'v8', desc: '绝大多数安卓手机，体积最小' },
+    { key: 'android-armeabi-v7a', label: 'ARMv7', fmt: 'APK', icon: 'fa-mobile-screen', badge: 'v7', desc: '老旧 32 位 ARM 机型' },
+    { key: 'android-x86_64', label: 'x86_64', fmt: 'APK', icon: 'fa-desktop', badge: '', desc: '模拟器与 Intel 平板' },
+  ],
+  'windows-x64': [
+    { key: 'windows-x64', label: '安装版', fmt: 'MSI', icon: 'fa-hard-drive', badge: '', desc: '双击安装，自动建快捷方式' },
+    { key: 'windows-x64-portable', label: '免安装版', fmt: 'ZIP', icon: 'fa-file-zipper', badge: '便携', desc: '解压即用，可放 U 盘随身带' },
+  ],
+};
+
+// 选择层的标题与说明
+const CHOOSER_COPY = {
+  'android-arm': {
+    title: '选择 Android 安装包',
+    sub: '全量包最省事，单一架构包体积更小',
+    foot: '全量包与单一架构包内容一致，只是原生库切片不同；拿不准就用全量包。',
+  },
+  'windows-x64': {
+    title: '选择 Windows 版本',
+    sub: '两种方式内容一致，按习惯挑一个即可',
+    foot: '免安装版解压后直接运行主程序，删除目录即彻底卸载。',
+  },
+};
 
 // undefined = 正在获取，null = 接口不可用，对象 = 已按 <platform>-<arch> 索引的资产
 let releaseAssets;
@@ -654,16 +678,26 @@ function assetState(key) {
   return asset ? { asset: asset } : 'missing';
 }
 
+/** 该行所有装法里是否有任意一个可用（安卓四包 / Windows 安装+免安装） */
+function variantsAvailable(groupKey) {
+  const list = VARIANTS[groupKey];
+  if (!list || !releaseAssets) return false;
+  return list.some(v => !!releaseAssets[v.key]);
+}
+
 /** 只有确实存在安装包才给下载按钮，否则置灰并给 GitHub 图标入口 */
-function archActionHtml(key, platformKey) {
+function archActionHtml(key, arch) {
   const state = assetState(key);
-  const hasPortable = !!(releaseAssets && releaseAssets[key + '-portable']);
+  const group = arch.variants;
+  const hasVariants = group ? variantsAvailable(group) : false;
   if (state === 'loading') return '<span class="desk-arch-state">获取中…</span>';
   if (state === 'unavailable') return '<span class="desk-arch-state">获取失败</span>' + GH_ENTRY_HTML;
-  if (state === 'missing' && !hasPortable) return '<span class="desk-arch-state">暂未提供</span>' + GH_ENTRY_HTML;
-  // Windows 两种装法共用一条下载入口，点击弹出选择层
-  if (platformKey === 'windows') {
-    return '<button type="button" class="desk-arch-link" data-win-dl>下载 <i class="fas fa-arrow-down"></i></button>';
+  if (state === 'missing' && !hasVariants) return '<span class="desk-arch-state">暂未提供</span>' + GH_ENTRY_HTML;
+  // 多种装法共用一条下载入口，点击弹出选择层
+  if (group) {
+    const count = (VARIANTS[group] || []).filter(v => releaseAssets && releaseAssets[v.key]).length;
+    return '<button type="button" class="desk-arch-link" data-chooser="' + group + '">'
+      + '下载 <span class="dl-count">' + count + ' 种</span> <i class="fas fa-arrow-down"></i></button>';
   }
   return '<a class="desk-arch-link" href="' + proxyUrl(state.asset.url) + '" target="_blank" rel="noopener">下载 <i class="fas fa-arrow-down"></i></a>';
 }
@@ -680,10 +714,10 @@ function renderDownload() {
       const rowKey = p.key + '-' + a.key;
       const rowState = assetState(rowKey);
       const off = (rowState === 'missing' || rowState === 'unavailable')
-        && !(releaseAssets && releaseAssets[rowKey + '-portable']);
+        && !(a.variants ? variantsAvailable(a.variants) : false);
       return '<div class="desk-arch' + (off ? ' off' : '') + '">'
         + '<span class="desk-arch-name">' + a.name + ' <em>· ' + p.ext + '</em></span>'
-        + '<span class="desk-arch-action">' + archActionHtml(rowKey, p.key) + '</span>'
+        + '<span class="desk-arch-action">' + archActionHtml(rowKey, a) + '</span>'
         + '</div>';
     }).join('');
     // 安卓卡片挂二维码：鼠标悬浮整张卡片时弹出，扫码直达下载地址
@@ -700,16 +734,16 @@ function renderDownload() {
   }).join('');
 }
 
-/** 更新安卓卡片二维码指向的下载地址：apkUrl 为空时回落到 Release 页面 */
+/** 更新安卓卡片二维码指向的下载地址：优先全量包，没有就回落到 Release 页面 */
 function setDownloadLinks(apkUrl, releaseUrl) {
   qrDownloadHref = apkUrl || GITHUB_RELEASES;
   const qrEl = document.getElementById('dlQrImg'); if (qrEl) qrEl.src = QR_API + encodeURIComponent(qrDownloadHref);
 }
 
-/* ============ Windows 安装版 / 免安装版选择 ============ */
+/* ============ 装法选择层（Android 四包 / Windows 安装版+免安装版） ============ */
 /** 弹层内容按当前 Release 资产实时生成：有产物给下载链接，缺的置灰但保留说明 */
-function buildWinChoices() {
-  return WINDOWS_VARIANTS.map(v => {
+function buildChoices(groupKey) {
+  return (VARIANTS[groupKey] || []).map(v => {
     const asset = releaseAssets && releaseAssets[v.key];
     const iconHtml = '<span class="dl-choice-icon"><i class="fas ' + v.icon + '"></i></span>';
     const title = '<b>' + v.label + (v.badge ? '<span class="badge">' + v.badge + '</span>' : '') + '</b>';
@@ -727,12 +761,19 @@ function buildWinChoices() {
   }).join('');
 }
 
-function openWinChooser() {
+function openChooser(groupKey) {
   const overlay = document.getElementById('dlChooser');
   const listEl = document.getElementById('dlChooserList');
   const verEl = document.getElementById('dlChooserVer');
+  const titleEl = document.getElementById('dlChooserTitle');
+  const subEl = document.getElementById('dlChooserSub');
+  const footEl = document.getElementById('dlChooserFoot');
   if (!overlay || !listEl) return;
-  listEl.innerHTML = buildWinChoices();
+  const copy = CHOOSER_COPY[groupKey] || {};
+  if (titleEl) titleEl.textContent = copy.title || '选择安装包';
+  if (subEl) subEl.textContent = copy.sub ? ' · ' + copy.sub : '';
+  if (footEl) footEl.textContent = copy.foot || '';
+  listEl.innerHTML = buildChoices(groupKey);
   if (verEl) verEl.textContent = pageVersion;
   overlay.classList.add('show');
   document.body.classList.add('no-scroll');
@@ -740,22 +781,22 @@ function openWinChooser() {
   if (firstLink) firstLink.focus({ preventScroll: true });
 }
 
-function closeWinChooser() {
+function closeChooser() {
   const overlay = document.getElementById('dlChooser');
   if (overlay) overlay.classList.remove('show');
   document.body.classList.remove('no-scroll');
 }
 
 document.addEventListener('click', e => {
-  const trigger = e.target.closest('[data-win-dl]');
-  if (trigger) { openWinChooser(); return; }
+  const trigger = e.target.closest('[data-chooser]');
+  if (trigger) { openChooser(trigger.getAttribute('data-chooser')); return; }
   // 下载链接点完就收起弹层；点遮罩或关闭按钮同样收起
-  if (e.target.closest('[data-chooser-close]')) { setTimeout(closeWinChooser, 120); return; }
-  if (e.target.id === 'dlChooser' || e.target.closest('[data-chooser-x]')) closeWinChooser();
+  if (e.target.closest('[data-chooser-close]')) { setTimeout(closeChooser, 120); return; }
+  if (e.target.id === 'dlChooser' || e.target.closest('[data-chooser-x]')) closeChooser();
 });
 
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') closeWinChooser();
+  if (e.key === 'Escape') closeChooser();
 });
 
 /** 单个入口请求（带超时），失败即 reject */
@@ -797,8 +838,8 @@ async function loadVersion() {
     if (data) {
       const tag = (data.tag_name || '').replace(/^v/i, '');
       releaseAssets = indexAssets(data.assets);
-      // 页面顶部/底部的主下载入口只认 Android ARM 包
-      const asset = releaseAssets['android-arm'] || null;
+      // 页面顶部/底部的主下载入口只认全量包：任何设备都能装
+      const asset = releaseAssets['android-universal'] || null;
       const tagEl = document.getElementById('dlTag'); if (tagEl) tagEl.textContent = data.tag_name || '最新版';
       const sizeEl = document.getElementById('dlSize'); if (sizeEl) sizeEl.textContent = asset ? formatSize(asset.size) : '—';
       const dateEl = document.getElementById('dlDate'); if (dateEl) dateEl.textContent = (data.published_at || '').slice(0, 10) || '—';
