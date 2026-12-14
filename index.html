@@ -198,6 +198,26 @@
   .gh-entry:hover { color: var(--primary); border-color: var(--primary); }
   .desk-foot { text-align: center; font-size: 12px; color: var(--text-muted); margin-top: 16px; }
 
+  /* 飞书云盘国内下载入口（配置链接后才显示） */
+  .feishu-banner {
+    display: flex; align-items: center; gap: 14px;
+    margin-bottom: 16px; padding: 14px 18px;
+    border: 1px solid #d9e8d6; border-radius: 14px;
+    background: linear-gradient(100deg, #f0f7ef, #f8fbf7);
+    color: var(--text); text-decoration: none;
+    transition: border-color .2s, transform .2s, box-shadow .2s;
+  }
+  .feishu-banner:hover { border-color: var(--primary); transform: translateY(-1px); box-shadow: 0 6px 18px rgba(59,105,57,.1); }
+  .feishu-banner-icon {
+    width: 40px; height: 40px; border-radius: 11px; flex-shrink: 0;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--primary); color: #fff; font-size: 18px;
+  }
+  .feishu-banner-body { display: flex; flex-direction: column; gap: 3px; }
+  .feishu-banner-body b { font-size: 14px; font-weight: 600; }
+  .feishu-banner-body em { font-size: 12px; font-style: normal; color: var(--text-muted); }
+  .feishu-banner-go { margin-left: auto; color: var(--primary); }
+
   /* 安卓卡片承载二维码悬浮层 */
   .desk-platform.qr-host { position: relative; }
 
@@ -361,6 +381,15 @@
       <h2>下载墨伴</h2>
       <p>Android / Windows / macOS 客户端 · 当前版本 <span id="dlVersion">1.5.4</span></p>
     </div>
+    <!-- 国内备用下载入口：填入分享链接后显示（见脚本 FEISHU_FOLDER_URL），留空则隐藏 -->
+    <a class="feishu-banner" id="feishuBanner" href="#" target="_blank" rel="noopener" style="display:none;">
+      <span class="feishu-banner-icon"><i class="fas fa-cloud-download-alt"></i></span>
+      <span class="feishu-banner-body">
+        <b>国内备用下载</b>
+        <em id="feishuBannerSub">GitHub 下载慢？点此获取各平台安装包，点击后在网盘页面内下载</em>
+      </span>
+      <i class="fas fa-chevron-right feishu-banner-go"></i>
+    </a>
     <div class="desk-grid" id="dlList"></div>
     <p class="desk-foot">安装包随 GitHub Release 发布，仅当对应平台存在产物时才提供下载，标注「暂未提供」的平台当前尚无可用安装包。Android 与 Windows 点击「下载」可选择具体安装包。</p>
   </div>
@@ -557,6 +586,11 @@
 /* ============ 二维码 ============ */
 const QR_API = 'https://api.2dcode.biz/v1/create-qr-code?data=';
 
+/* ============ 国内备用下载（飞书云盘） ============
+   安装包手动上传到飞书云盘、文件夹设为「互联网获得链接的人可阅读」后，
+   把分享链接填到 FEISHU_FOLDER_URL。留空则不显示入口，不影响 GitHub 下载。 */
+const FEISHU_FOLDER_URL = 'https://my.feishu.cn/drive/folder/MKzzfPxwClXKX3dIjOqcqsqt67c';
+
 /* ============ 下载数据 ============ */
 const REPO = 'Jason-wam/MoBan-Docs';
 const GITHUB_RELEASES = 'https://github.com/' + REPO + '/releases/latest';
@@ -740,6 +774,16 @@ function setDownloadLinks(apkUrl, releaseUrl) {
   const qrEl = document.getElementById('dlQrImg'); if (qrEl) qrEl.src = QR_API + encodeURIComponent(qrDownloadHref);
 }
 
+/** 飞书云盘入口：配置了链接才显示，避免留空时给访客一个打不开的按钮 */
+function initFeishuBanner() {
+  const banner = document.getElementById('feishuBanner');
+  if (!banner) return;
+  const url = (FEISHU_FOLDER_URL || '').trim();
+  if (!url) return;
+  banner.href = url;
+  banner.style.display = 'flex';
+}
+
 /* ============ 装法选择层（Android 四包 / Windows 安装版+免安装版） ============ */
 /** 弹层内容按当前 Release 资产实时生成：有产物给下载链接，缺的置灰但保留说明 */
 function buildChoices(groupKey) {
@@ -876,6 +920,7 @@ function showUaTip() {
 }
 
 /* ============ 启动 ============ */
+initFeishuBanner();
 renderDownload();
 loadVersion();
 showUaTip();
